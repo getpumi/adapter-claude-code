@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -28,11 +28,11 @@ func TestStreamCacheWriteWithoutSplit(t *testing.T) {
 	if r := s.finish(); r != nil {
 		t.Errorf("finish() = %v, want no report", r)
 	}
-	l := &harnessv1.Line{}
+	l := &harnessv1alpha1.Line{}
 	if err := protojson.Unmarshal(bytes.TrimSpace(out.Bytes()), l); err != nil {
 		t.Fatal(err)
 	}
-	want := &harnessv1.UsageFigure{Model: "x", InputTokens: 1, FiveMinuteCacheWriteTokens: 40, OutputTokens: 3}
+	want := &harnessv1alpha1.UsageFigure{Model: "x", InputTokens: 1, FiveMinuteCacheWriteTokens: 40, OutputTokens: 3}
 	if !proto.Equal(l.GetUsage(), want) {
 		t.Errorf("figure = %v, want %v", l.GetUsage(), want)
 	}
@@ -44,7 +44,7 @@ func TestStreamCacheWriteWithoutSplit(t *testing.T) {
 func TestStreamReportCountsLess(t *testing.T) {
 	var out, log bytes.Buffer
 	s := newStream(&out, &log)
-	s.pass(&harnessv1.UsageFigure{Model: "x", InputTokens: 10, OutputTokens: 5})
+	s.pass(&harnessv1alpha1.UsageFigure{Model: "x", InputTokens: 10, OutputTokens: 5})
 	if got := s.rest("x", modelUsage{InputTokens: 4, OutputTokens: 5}); got != nil {
 		t.Errorf("rest = %v, want nil", got)
 	}

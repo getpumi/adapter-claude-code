@@ -3,9 +3,9 @@
 
 // Command adapter-claude-code is the Pumi harness adapter for Claude Code
 // (decisions 0158 to 0160 and 0185). The runner starts it in the
-// invocation's workspace and writes one pumi.harness.v1.Invocation as a line
+// invocation's workspace and writes one pumi.harness.v1alpha1.Invocation as a line
 // of protojson to its standard input. It runs claude -p there and writes a
-// pumi.harness.v1.Result as protojson to its standard output. Its standard
+// pumi.harness.v1alpha1.Result as protojson to its standard output. Its standard
 // error is the log. Closing standard input asks it to stop claude; an
 // interrupt or SIGTERM does the same.
 //

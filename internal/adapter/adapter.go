@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -46,7 +46,7 @@ type Config struct {
 // Run runs one invocation. It returns an error, and writes nothing to
 // stdout, only when the invocation cannot be read or cannot be run; the
 // error then wraps ErrInvocation. Otherwise it writes a usage figure for
-// each model call and then one Result, each as a pumi.harness.v1.Line,
+// each model call and then one Result, each as a pumi.harness.v1alpha1.Line,
 // also when claude fails, and returns nil. stderr is the log.
 func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout, stderr io.Writer) error {
 	inv, closed, err := readInvocation(stdin)
@@ -58,7 +58,7 @@ func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout, stderr io.Wri
 		return err
 	}
 	result := runClaude(ctx, cfg, inv, args, closed, stdout, stderr)
-	data, err := protojson.Marshal(&harnessv1.Line{Kind: &harnessv1.Line_Result{Result: result}})
+	data, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: result}})
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func Run(ctx context.Context, cfg Config, stdin io.Reader, stdout, stderr io.Wri
 // to stop (decision 0158). The line is parsed strictly, so an unknown
 // field, such as a capability that this adapter does not know, refuses the
 // invocation instead of being ignored.
-func readInvocation(stdin io.Reader) (*harnessv1.Invocation, <-chan struct{}, error) {
+func readInvocation(stdin io.Reader) (*harnessv1alpha1.Invocation, <-chan struct{}, error) {
 	r := bufio.NewReader(stdin)
 	line, err := r.ReadBytes('\n')
 	closed := make(chan struct{})
@@ -86,9 +86,9 @@ func readInvocation(stdin io.Reader) (*harnessv1.Invocation, <-chan struct{}, er
 			close(closed)
 		}()
 	}
-	inv := &harnessv1.Invocation{}
+	inv := &harnessv1alpha1.Invocation{}
 	if err := protojson.Unmarshal(line, inv); err != nil {
-		return nil, nil, fmt.Errorf("%w: the invocation line is not a pumi.harness.v1.Invocation: %w", ErrInvocation, err)
+		return nil, nil, fmt.Errorf("%w: the invocation line is not a pumi.harness.v1alpha1.Invocation: %w", ErrInvocation, err)
 	}
 	return inv, closed, nil
 }
@@ -118,7 +118,7 @@ func readInvocation(stdin io.Reader) (*harnessv1.Invocation, <-chan struct{}, er
 //
 // An agent run with a gateway needs a model role, and one without needs a
 // model. Env sets claude's environment.
-func Args(inv *harnessv1.Invocation) ([]string, error) {
+func Args(inv *harnessv1alpha1.Invocation) ([]string, error) {
 	if inv.GetInput().GetTask() == "" {
 		return nil, fmt.Errorf("%w: it has no task", ErrInvocation)
 	}
@@ -161,7 +161,7 @@ func Args(inv *harnessv1.Invocation) ([]string, error) {
 
 // modelArgs returns the arguments that name claude's models: the model
 // role through the gateway, or the models of the role on the sign-in path.
-func modelArgs(inv *harnessv1.Invocation) ([]string, error) {
+func modelArgs(inv *harnessv1alpha1.Invocation) ([]string, error) {
 	if inv.GetGateway() != nil {
 		if err := checkGateway(inv.GetGateway()); err != nil {
 			return nil, err

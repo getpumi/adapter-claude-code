@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -102,26 +102,26 @@ var personElsewhere = []string{
 // token is the gateway's invocation token in the tests.
 const token = "pumi-invocation-token-0123456789"
 
-func invocation(workspace string) *harnessv1.Invocation {
-	return &harnessv1.Invocation{
+func invocation(workspace string) *harnessv1alpha1.Invocation {
+	return &harnessv1alpha1.Invocation{
 		Invocation:     "inv-1",
 		IdempotencyKey: "key-1",
-		Component:      &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "claude-code", Version: "0.1.0"},
-		Input:          &harnessv1.Input{Repo: "repo", Tree: "tree", Task: "Implement the plan."},
-		Role:           harnessv1.Role_ROLE_AGENT,
-		Capabilities: &harnessv1.Capabilities{
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "claude-code", Version: "0.1.0"},
+		Input:          &harnessv1alpha1.Input{Repo: "repo", Tree: "tree", Task: "Implement the plan."},
+		Role:           harnessv1alpha1.Role_ROLE_AGENT,
+		Capabilities: &harnessv1alpha1.Capabilities{
 			WritePaths: []string{"src/**"},
-			Tools:      []harnessv1.Capabilities_ToolKind{harnessv1.Capabilities_TOOL_KIND_READ, harnessv1.Capabilities_TOOL_KIND_EDIT},
+			Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
 		},
-		Budget:       &harnessv1.Usage{CostMicrodollars: 1_500_000},
+		Budget:       &harnessv1alpha1.Usage{CostMicrodollars: 1_500_000},
 		Workspace:    workspace,
-		Gateway:      &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:4100", Token: token, KeepsSignIn: true},
-		OutputSchema: &harnessv1.OutputSchema{Message: "pumi.workflow.v1.Summary", JsonSchema: schema},
+		Gateway:      &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:4100", Token: token, KeepsSignIn: true},
+		OutputSchema: &harnessv1alpha1.OutputSchema{Message: "pumi.workflow.v1alpha1.Summary", JsonSchema: schema},
 		ModelRole:    "frontier",
 	}
 }
 
-func line(t *testing.T, inv *harnessv1.Invocation) string {
+func line(t *testing.T, inv *harnessv1alpha1.Invocation) string {
 	t.Helper()
 	data, err := protojson.Marshal(inv)
 	if err != nil {
@@ -132,7 +132,7 @@ func line(t *testing.T, inv *harnessv1.Invocation) string {
 
 // run runs the adapter with the invocation line on its standard input, which
 // stays open until the adapter returns, as the runner keeps it.
-func run(t *testing.T, input string) (*harnessv1.Result, string, error) {
+func run(t *testing.T, input string) (*harnessv1alpha1.Result, string, error) {
 	t.Helper()
 	result, _, stderr, err := runFigures(t, input)
 	return result, stderr, err
@@ -140,7 +140,7 @@ func run(t *testing.T, input string) (*harnessv1.Result, string, error) {
 
 // runFigures is run, and also returns the usage figures that the adapter
 // wrote before the result.
-func runFigures(t *testing.T, input string) (*harnessv1.Result, []*harnessv1.UsageFigure, string, error) {
+func runFigures(t *testing.T, input string) (*harnessv1alpha1.Result, []*harnessv1alpha1.UsageFigure, string, error) {
 	t.Helper()
 	stdin, w := io.Pipe()
 	go func() { _, _ = io.WriteString(w, input) }()
@@ -148,16 +148,16 @@ func runFigures(t *testing.T, input string) (*harnessv1.Result, []*harnessv1.Usa
 	return runLines(t, Config{}, stdin)
 }
 
-func runWith(t *testing.T, cfg Config, stdin io.Reader) (*harnessv1.Result, string, error) {
+func runWith(t *testing.T, cfg Config, stdin io.Reader) (*harnessv1alpha1.Result, string, error) {
 	t.Helper()
 	result, _, stderr, err := runLines(t, cfg, stdin)
 	return result, stderr, err
 }
 
 // runLines runs the adapter and reads its standard output as the runner
-// does: lines of pumi.harness.v1.Line, usage figures and then exactly one
+// does: lines of pumi.harness.v1alpha1.Line, usage figures and then exactly one
 // result, which is the last line (decision 0252).
-func runLines(t *testing.T, cfg Config, stdin io.Reader) (*harnessv1.Result, []*harnessv1.UsageFigure, string, error) {
+func runLines(t *testing.T, cfg Config, stdin io.Reader) (*harnessv1alpha1.Result, []*harnessv1alpha1.UsageFigure, string, error) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	err := Run(t.Context(), cfg, stdin, &stdout, &stderr)
@@ -167,12 +167,12 @@ func runLines(t *testing.T, cfg Config, stdin io.Reader) (*harnessv1.Result, []*
 		}
 		return nil, nil, stderr.String(), err
 	}
-	var result *harnessv1.Result
-	var figures []*harnessv1.UsageFigure
+	var result *harnessv1alpha1.Result
+	var figures []*harnessv1alpha1.UsageFigure
 	for i, text := range strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n") {
-		l := &harnessv1.Line{}
+		l := &harnessv1alpha1.Line{}
 		if err := protojson.Unmarshal([]byte(text), l); err != nil {
-			t.Fatalf("line %d of the standard output, %q, is not a pumi.harness.v1.Line: %v", i+1, text, err)
+			t.Fatalf("line %d of the standard output, %q, is not a pumi.harness.v1alpha1.Line: %v", i+1, text, err)
 		}
 		switch {
 		case result != nil:
@@ -225,7 +225,7 @@ func TestRunCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_COMPLETED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Errorf("status = %v, want completed\n%s", result.GetStatus(), stderr)
 	}
 	if got, want := result.GetOutput(), `{"summary":"done"}`; got != want {
@@ -267,7 +267,7 @@ func TestRunAcceptsTheBaseTree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run of an invocation with a base tree: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_COMPLETED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Errorf("status = %v, want completed\n%s", result.GetStatus(), stderr)
 	}
 }
@@ -283,7 +283,7 @@ func TestRunWithAPIKeyInGateway(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_COMPLETED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Errorf("status = %v, want completed\n%s", result.GetStatus(), stderr)
 	}
 	checkNoToken(t, stderr)
@@ -380,7 +380,7 @@ func TestRunWithoutBudgetOrSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_COMPLETED || result.GetOutput() != "" {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED || result.GetOutput() != "" {
 		t.Errorf("result = %v, want completed with no output", result)
 	}
 	args := readRecord(t, recordDir).Args
@@ -412,7 +412,7 @@ func TestRunFailed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Run: %v\n%s", err, stderr)
 			}
-			if result.GetStatus() != harnessv1.Result_STATUS_FAILED || result.GetOutput() != "" {
+			if result.GetStatus() != harnessv1alpha1.Result_STATUS_FAILED || result.GetOutput() != "" {
 				t.Errorf("result = %v, want failed with no output", result)
 			}
 			if got := result.GetUsage().GetCostMicrodollars(); got != tt.wantCost {
@@ -432,7 +432,7 @@ func TestRunClaudeMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_FAILED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_FAILED {
 		t.Errorf("status = %v, want failed", result.GetStatus())
 	}
 	if !strings.Contains(stderr, "claude") {
@@ -455,7 +455,7 @@ func waitForStart(t *testing.T, dir string) {
 
 // stopAfterStart runs the adapter and closes its standard input once the
 // fake has started.
-func stopAfterStart(t *testing.T, cfg Config, recordDir, input string) (*harnessv1.Result, string, time.Duration) {
+func stopAfterStart(t *testing.T, cfg Config, recordDir, input string) (*harnessv1alpha1.Result, string, time.Duration) {
 	t.Helper()
 	stdin, w := io.Pipe()
 	go func() {
@@ -474,7 +474,7 @@ func stopAfterStart(t *testing.T, cfg Config, recordDir, input string) (*harness
 func TestRunStopsWhenStdinCloses(t *testing.T) {
 	recordDir, workspace := setup(t, "wait")
 	result, stderr, _ := stopAfterStart(t, Config{}, recordDir, line(t, invocation(workspace)))
-	if result.GetStatus() != harnessv1.Result_STATUS_STOPPED || result.GetOutput() != "" {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_STOPPED || result.GetOutput() != "" {
 		t.Errorf("result = %v, want stopped with no output\n%s", result, stderr)
 	}
 	if got := result.GetUsage().GetCostMicrodollars(); got != 250_000 {
@@ -486,7 +486,7 @@ func TestRunKillsClaudeAfterGrace(t *testing.T) {
 	recordDir, workspace := setup(t, "ignore")
 	cfg := Config{StopGrace: 500 * time.Millisecond}
 	result, stderr, took := stopAfterStart(t, cfg, recordDir, line(t, invocation(workspace)))
-	if result.GetStatus() != harnessv1.Result_STATUS_STOPPED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_STOPPED {
 		t.Errorf("status = %v, want stopped\n%s", result.GetStatus(), stderr)
 	}
 	if took > 20*time.Second {
@@ -497,12 +497,12 @@ func TestRunKillsClaudeAfterGrace(t *testing.T) {
 func TestRunStopsAtTimeBudget(t *testing.T) {
 	_, workspace := setup(t, "wait")
 	inv := invocation(workspace)
-	inv.Budget = &harnessv1.Usage{Seconds: 1}
+	inv.Budget = &harnessv1alpha1.Usage{Seconds: 1}
 	result, stderr, err := run(t, line(t, inv))
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_FAILED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_FAILED {
 		t.Errorf("status = %v, want failed\n%s", result.GetStatus(), stderr)
 	}
 	if !strings.Contains(stderr, "time budget") {

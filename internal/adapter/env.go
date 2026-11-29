@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // InvocationHeader is the header in which claude sends the invocation token when
@@ -85,7 +85,7 @@ var signIns = []string{
 // checkGateway refuses an invocation whose gateway claude cannot use. Every
 // agent run has a gateway (decision 0226). The error never holds the
 // token.
-func checkGateway(gw *harnessv1.Gateway) error {
+func checkGateway(gw *harnessv1alpha1.Gateway) error {
 	if gw == nil {
 		return fmt.Errorf("%w: it has no model gateway, which every agent run needs (decision 0226)", ErrInvocation)
 	}
@@ -122,7 +122,7 @@ func checkGateway(gw *harnessv1.Gateway) error {
 // Without a gateway, on the sign-in path, claude keeps the person's own
 // sign-in and provider settings and talks to the provider directly
 // (decision 0240).
-func Env(environ []string, gw *harnessv1.Gateway) []string {
+func Env(environ []string, gw *harnessv1alpha1.Gateway) []string {
 	cleared := slices.Concat(otherModels, waitsOutLimits)
 	if gw != nil {
 		cleared = append(cleared, elsewhere...)

@@ -6,7 +6,7 @@ package adapter
 import (
 	"slices"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // Settings are the Claude Code settings that the adapter passes with
@@ -56,7 +56,7 @@ var (
 //
 // Every tool of those kinds that is not available is also denied by a rule,
 // and the default mode denies whatever no rule allows.
-func Translate(caps *harnessv1.Capabilities) (tools []string, settings Settings) {
+func Translate(caps *harnessv1alpha1.Capabilities) (tools []string, settings Settings) {
 	tools = []string{}
 	allow := []string{}
 	for _, kind := range caps.GetTools() {
@@ -81,30 +81,30 @@ func Translate(caps *harnessv1.Capabilities) (tools []string, settings Settings)
 
 // translateKind returns the tools that one kind of tool makes available and
 // the rules that allow them.
-func translateKind(kind harnessv1.Capabilities_ToolKind, caps *harnessv1.Capabilities) (tools, allow []string) {
+func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1alpha1.Capabilities) (tools, allow []string) {
 	switch kind {
-	case harnessv1.Capabilities_TOOL_KIND_READ:
+	case harnessv1alpha1.Capabilities_TOOL_KIND_READ:
 		return readTools, readTools
-	case harnessv1.Capabilities_TOOL_KIND_EDIT:
+	case harnessv1alpha1.Capabilities_TOOL_KIND_EDIT:
 		for _, p := range caps.GetWritePaths() {
 			allow = append(allow, "Edit(./"+p+")")
 		}
 		return editTools, allow
-	case harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS:
+	case harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS:
 		for _, c := range caps.GetCommands() {
 			allow = append(allow, "Bash("+c+")", "Bash("+c+" *)")
 		}
 		return runTools, allow
-	case harnessv1.Capabilities_TOOL_KIND_WEB:
+	case harnessv1alpha1.Capabilities_TOOL_KIND_WEB:
 		network := caps.GetNetwork()
-		if network.GetAccess() != harnessv1.Capabilities_Network_ACCESS_HOSTS || len(network.GetHosts()) == 0 {
+		if network.GetAccess() != harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS || len(network.GetHosts()) == 0 {
 			return nil, nil
 		}
 		for _, h := range network.GetHosts() {
 			allow = append(allow, "WebFetch(domain:"+h+")")
 		}
 		return []string{"WebFetch"}, allow
-	case harnessv1.Capabilities_TOOL_KIND_UNSPECIFIED:
+	case harnessv1alpha1.Capabilities_TOOL_KIND_UNSPECIFIED:
 	}
 	return nil, nil
 }
