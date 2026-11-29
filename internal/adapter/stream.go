@@ -11,7 +11,7 @@ import (
 	"sort"
 	"sync"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -41,7 +41,7 @@ type stream struct {
 	calls   map[string]*callUsage
 	current string
 	// passed are the tokens passed so far, by model.
-	passed map[string]*harnessv1.UsageFigure
+	passed map[string]*harnessv1alpha1.UsageFigure
 	report *report
 	// rejected says that claude reported a usage or rate limit that
 	// refused a call.
@@ -51,7 +51,7 @@ type stream struct {
 }
 
 func newStream(out, log io.Writer) *stream {
-	return &stream{out: out, log: log, calls: map[string]*callUsage{}, passed: map[string]*harnessv1.UsageFigure{}}
+	return &stream{out: out, log: log, calls: map[string]*callUsage{}, passed: map[string]*harnessv1alpha1.UsageFigure{}}
 }
 
 // Write takes claude's standard output and handles each line it ends.
@@ -152,9 +152,9 @@ func value(p *int64) int64 {
 
 // figure is the usage figure of a call. A cache write that the usage does
 // not split by duration is a 5-minute write, as UsageFigure says.
-func (c *callUsage) figure() *harnessv1.UsageFigure {
+func (c *callUsage) figure() *harnessv1alpha1.UsageFigure {
 	u := c.usage
-	f := &harnessv1.UsageFigure{
+	f := &harnessv1alpha1.UsageFigure{
 		Model:           c.model,
 		InputTokens:     value(u.InputTokens),
 		CacheReadTokens: value(u.CacheReadInputTokens),
@@ -242,10 +242,10 @@ func (s *stream) handleEvent(e event) {
 }
 
 // pass writes a usage figure as a line and adds it to what was passed.
-func (s *stream) pass(f *harnessv1.UsageFigure) {
+func (s *stream) pass(f *harnessv1alpha1.UsageFigure) {
 	t, ok := s.passed[f.GetModel()]
 	if !ok {
-		t = &harnessv1.UsageFigure{Model: f.GetModel()}
+		t = &harnessv1alpha1.UsageFigure{Model: f.GetModel()}
 		s.passed[f.GetModel()] = t
 	}
 	t.InputTokens += f.GetInputTokens()
@@ -254,11 +254,11 @@ func (s *stream) pass(f *harnessv1.UsageFigure) {
 	t.CacheReadTokens += f.GetCacheReadTokens()
 	t.OutputTokens += f.GetOutputTokens()
 	t.WebSearches += f.GetWebSearches()
-	s.writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: f}})
+	s.writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: f}})
 }
 
 // writeLine writes one line of the adapter's standard output.
-func (s *stream) writeLine(l *harnessv1.Line) {
+func (s *stream) writeLine(l *harnessv1alpha1.Line) {
 	if s.writeErr != nil {
 		return
 	}
@@ -298,16 +298,16 @@ func (s *stream) finish() *report {
 
 // rest returns the figure of what the report counts for the model m beyond
 // what the stream passed, or nil when it counts nothing more.
-func (s *stream) rest(m string, u modelUsage) *harnessv1.UsageFigure {
+func (s *stream) rest(m string, u modelUsage) *harnessv1alpha1.UsageFigure {
 	passed := s.passed[m]
 	if passed == nil {
-		passed = &harnessv1.UsageFigure{}
+		passed = &harnessv1alpha1.UsageFigure{}
 	}
 	fiveMinute, oneHour := u.CacheCreationFiveMinute, u.CacheCreationOneHour
 	if extra := u.CacheCreationInputTokens - fiveMinute - oneHour; extra > 0 {
 		fiveMinute += extra
 	}
-	f := &harnessv1.UsageFigure{
+	f := &harnessv1alpha1.UsageFigure{
 		Model:                      m,
 		InputTokens:                u.InputTokens - passed.GetInputTokens(),
 		FiveMinuteCacheWriteTokens: fiveMinute - passed.GetFiveMinuteCacheWriteTokens(),
@@ -350,7 +350,7 @@ type denial struct {
 // refusal translates a denial into a refusal of the result (decision
 // 0249), or returns nil for a tool that is not of a kind in the capability
 // list.
-func (d denial) refusal() *harnessv1.Refusal {
+func (d denial) refusal() *harnessv1alpha1.Refusal {
 	var in struct {
 		FilePath     string `json:"file_path"`
 		NotebookPath string `json:"notebook_path"`
@@ -362,42 +362,42 @@ func (d denial) refusal() *harnessv1.Refusal {
 	_ = json.Unmarshal(d.ToolInput, &in)
 	switch d.ToolName {
 	case "Write", "Edit", "MultiEdit":
-		return pathRefusal(harnessv1.Capabilities_TOOL_KIND_EDIT, in.FilePath)
+		return pathRefusal(harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, in.FilePath)
 	case "NotebookEdit":
-		return pathRefusal(harnessv1.Capabilities_TOOL_KIND_EDIT, in.NotebookPath)
+		return pathRefusal(harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, in.NotebookPath)
 	case "Read":
-		return pathRefusal(harnessv1.Capabilities_TOOL_KIND_READ, in.FilePath)
+		return pathRefusal(harnessv1alpha1.Capabilities_TOOL_KIND_READ, in.FilePath)
 	case "Glob", "Grep":
 		p := in.Path
 		if p == "" {
 			p = "."
 		}
-		return pathRefusal(harnessv1.Capabilities_TOOL_KIND_READ, p)
+		return pathRefusal(harnessv1alpha1.Capabilities_TOOL_KIND_READ, p)
 	case "Bash":
-		return &harnessv1.Refusal{Tool: harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1.Refusal_Command{Command: in.Command}}
+		return &harnessv1alpha1.Refusal{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1alpha1.Refusal_Command{Command: in.Command}}
 	case "WebFetch":
 		u, err := url.Parse(in.URL)
 		if err != nil || u.Hostname() == "" {
 			return nil
 		}
-		return &harnessv1.Refusal{Tool: harnessv1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1.Refusal_Host{Host: u.Hostname()}}
+		return &harnessv1alpha1.Refusal{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1alpha1.Refusal_Host{Host: u.Hostname()}}
 	}
 	return nil
 }
 
-func pathRefusal(kind harnessv1.Capabilities_ToolKind, p string) *harnessv1.Refusal {
+func pathRefusal(kind harnessv1alpha1.Capabilities_ToolKind, p string) *harnessv1alpha1.Refusal {
 	if p == "" {
 		return nil
 	}
-	return &harnessv1.Refusal{Tool: kind, Asked: &harnessv1.Refusal_Path{Path: p}}
+	return &harnessv1alpha1.Refusal{Tool: kind, Asked: &harnessv1alpha1.Refusal_Path{Path: p}}
 }
 
 // refusals returns the refusals of the report's denials, each once.
-func (r *report) refusals(log io.Writer) []*harnessv1.Refusal {
+func (r *report) refusals(log io.Writer) []*harnessv1alpha1.Refusal {
 	if r == nil {
 		return nil
 	}
-	var out []*harnessv1.Refusal
+	var out []*harnessv1alpha1.Refusal
 	for _, d := range r.PermissionDenials {
 		f := d.refusal()
 		if f == nil {

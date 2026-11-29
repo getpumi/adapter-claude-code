@@ -8,20 +8,20 @@ import (
 	"reflect"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 func TestTranslate(t *testing.T) {
-	read := harnessv1.Capabilities_TOOL_KIND_READ
-	edit := harnessv1.Capabilities_TOOL_KIND_EDIT
-	run := harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS
-	web := harnessv1.Capabilities_TOOL_KIND_WEB
-	network := func(a harnessv1.Capabilities_Network_Access, hosts ...string) *harnessv1.Capabilities_Network {
-		return &harnessv1.Capabilities_Network{Access: a, Hosts: hosts}
+	read := harnessv1alpha1.Capabilities_TOOL_KIND_READ
+	edit := harnessv1alpha1.Capabilities_TOOL_KIND_EDIT
+	run := harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS
+	web := harnessv1alpha1.Capabilities_TOOL_KIND_WEB
+	network := func(a harnessv1alpha1.Capabilities_Network_Access, hosts ...string) *harnessv1alpha1.Capabilities_Network {
+		return &harnessv1alpha1.Capabilities_Network{Access: a, Hosts: hosts}
 	}
 	tests := []struct {
 		name      string
-		caps      *harnessv1.Capabilities
+		caps      *harnessv1alpha1.Capabilities
 		wantTools []string
 		wantAllow []string
 		wantDeny  []string
@@ -35,15 +35,15 @@ func TestTranslate(t *testing.T) {
 		},
 		{
 			name:      "read only",
-			caps:      &harnessv1.Capabilities{Tools: []harnessv1.Capabilities_ToolKind{read}},
+			caps:      &harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{read}},
 			wantTools: []string{"Glob", "Grep", "Read"},
 			wantAllow: []string{"Glob", "Grep", "Read"},
 			wantDeny:  []string{"Bash", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Write"},
 		},
 		{
 			name: "edit in the write paths",
-			caps: &harnessv1.Capabilities{
-				Tools:      []harnessv1.Capabilities_ToolKind{read, edit},
+			caps: &harnessv1alpha1.Capabilities{
+				Tools:      []harnessv1alpha1.Capabilities_ToolKind{read, edit},
 				WritePaths: []string{"src/**", "*.go"},
 			},
 			wantTools: []string{"Edit", "Glob", "Grep", "NotebookEdit", "Read", "Write"},
@@ -52,8 +52,8 @@ func TestTranslate(t *testing.T) {
 		},
 		{
 			name: "commands by prefix",
-			caps: &harnessv1.Capabilities{
-				Tools:    []harnessv1.Capabilities_ToolKind{run},
+			caps: &harnessv1alpha1.Capabilities{
+				Tools:    []harnessv1alpha1.Capabilities_ToolKind{run},
 				Commands: []string{"go test", "make"},
 			},
 			wantTools: []string{"Bash"},
@@ -66,8 +66,8 @@ func TestTranslate(t *testing.T) {
 			// 0248); the conformance suite checks what claude then
 			// allows and refuses.
 			name: "commands with assignments",
-			caps: &harnessv1.Capabilities{
-				Tools:    []harnessv1.Capabilities_ToolKind{run},
+			caps: &harnessv1alpha1.Capabilities{
+				Tools:    []harnessv1alpha1.Capabilities_ToolKind{run},
 				Commands: []string{"GOWORK=off go test", "A=1 B=2 make"},
 			},
 			wantTools: []string{"Bash"},
@@ -76,21 +76,21 @@ func TestTranslate(t *testing.T) {
 		},
 		{
 			name:      "web with no network",
-			caps:      &harnessv1.Capabilities{Tools: []harnessv1.Capabilities_ToolKind{web}, Network: network(harnessv1.Capabilities_Network_ACCESS_NONE)},
+			caps:      &harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{web}, Network: network(harnessv1alpha1.Capabilities_Network_ACCESS_NONE)},
 			wantTools: []string{},
 			wantAllow: []string{},
 			wantDeny:  []string{"Bash", "Edit", "Glob", "Grep", "NotebookEdit", "Read", "WebFetch", "WebSearch", "Write"},
 		},
 		{
 			name:      "web with the gateway only",
-			caps:      &harnessv1.Capabilities{Tools: []harnessv1.Capabilities_ToolKind{web}, Network: network(harnessv1.Capabilities_Network_ACCESS_GATEWAY)},
+			caps:      &harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{web}, Network: network(harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY)},
 			wantTools: []string{},
 			wantAllow: []string{},
 			wantDeny:  []string{"Bash", "Edit", "Glob", "Grep", "NotebookEdit", "Read", "WebFetch", "WebSearch", "Write"},
 		},
 		{
 			name:      "web with hosts",
-			caps:      &harnessv1.Capabilities{Tools: []harnessv1.Capabilities_ToolKind{web}, Network: network(harnessv1.Capabilities_Network_ACCESS_HOSTS, "go.dev", "pkg.go.dev")},
+			caps:      &harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{web}, Network: network(harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, "go.dev", "pkg.go.dev")},
 			wantTools: []string{"WebFetch"},
 			wantAllow: []string{"WebFetch(domain:go.dev)", "WebFetch(domain:pkg.go.dev)"},
 			wantDeny:  []string{"Bash", "Edit", "Glob", "Grep", "NotebookEdit", "Read", "WebSearch", "Write"},
@@ -125,7 +125,7 @@ func checkTranslation(t *testing.T, tools []string, settings Settings, wantTools
 
 // TestSettingsJSON checks the names of the keys that Claude Code reads.
 func TestSettingsJSON(t *testing.T) {
-	_, settings := Translate(&harnessv1.Capabilities{Tools: []harnessv1.Capabilities_ToolKind{harnessv1.Capabilities_TOOL_KIND_READ}})
+	_, settings := Translate(&harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}})
 	data, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)

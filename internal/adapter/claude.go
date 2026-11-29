@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // report is the part of claude's report, the result line of claude -p
@@ -84,7 +84,7 @@ func logVersion(ctx context.Context, path string, env []string, stderr io.Writer
 // runClaude runs claude and returns the result. It passes the usage of
 // each model call to stdout as claude reports it. It stops claude when
 // closed is closed, when ctx ends or when the time budget runs out.
-func runClaude(ctx context.Context, cfg Config, inv *harnessv1.Invocation, args []string, closed <-chan struct{}, stdout, stderr io.Writer) *harnessv1.Result {
+func runClaude(ctx context.Context, cfg Config, inv *harnessv1alpha1.Invocation, args []string, closed <-chan struct{}, stdout, stderr io.Writer) *harnessv1alpha1.Result {
 	program := cfg.Claude
 	if program == "" {
 		program = "claude"
@@ -180,7 +180,7 @@ func wait(cmd *exec.Cmd, done <-chan error, grace time.Duration) error {
 
 // result builds the result from claude's report r, which is nil when
 // claude wrote none, and from its stream s.
-func result(r *report, s *stream, waitErr error, stopped why, inv *harnessv1.Invocation, elapsed time.Duration, stderr io.Writer) *harnessv1.Result {
+func result(r *report, s *stream, waitErr error, stopped why, inv *harnessv1alpha1.Invocation, elapsed time.Duration, stderr io.Writer) *harnessv1alpha1.Result {
 	switch {
 	case stopped == stopRequested:
 		logf(stderr, "stopped claude on request")
@@ -190,13 +190,13 @@ func result(r *report, s *stream, waitErr error, stopped why, inv *harnessv1.Inv
 		logf(stderr, "claude exited: %v", waitErr)
 	}
 	seconds := int64(math.Ceil(elapsed.Seconds()))
-	res := &harnessv1.Result{Status: harnessv1.Result_STATUS_FAILED, Usage: r.usage(s, seconds), Refusals: r.refusals(stderr)}
+	res := &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Usage: r.usage(s, seconds), Refusals: r.refusals(stderr)}
 	switch {
 	case stopped == stopRequested:
-		res.Status = harnessv1.Result_STATUS_STOPPED
+		res.Status = harnessv1alpha1.Result_STATUS_STOPPED
 	case limited(r, s):
 		logf(stderr, "the provider's usage or rate limit refused a call of claude: %s", clip([]byte(r.message())))
-		res.Status = harnessv1.Result_STATUS_LIMITED
+		res.Status = harnessv1alpha1.Result_STATUS_LIMITED
 	case r == nil:
 		logf(stderr, "claude wrote no report")
 	case stopped == timeBudget:
@@ -208,14 +208,14 @@ func result(r *report, s *stream, waitErr error, stopped why, inv *harnessv1.Inv
 		// success and the error in result.
 		logf(stderr, "claude reported an error: %s", clip([]byte(r.Result)))
 	case inv.GetOutputSchema().GetJsonSchema() == "":
-		res.Status = harnessv1.Result_STATUS_COMPLETED
+		res.Status = harnessv1alpha1.Result_STATUS_COMPLETED
 	default:
 		var output bytes.Buffer
 		if len(r.StructuredOutput) == 0 || string(r.StructuredOutput) == "null" || json.Compact(&output, r.StructuredOutput) != nil {
 			logf(stderr, "claude reported no structured output")
 			break
 		}
-		res.Status, res.Output = harnessv1.Result_STATUS_COMPLETED, output.String()
+		res.Status, res.Output = harnessv1alpha1.Result_STATUS_COMPLETED, output.String()
 	}
 	return res
 }
@@ -244,8 +244,8 @@ func (r *report) message() string {
 }
 
 // failed is a failed result with the wall time only.
-func failed(r *report, seconds int64) *harnessv1.Result {
-	return &harnessv1.Result{Status: harnessv1.Result_STATUS_FAILED, Usage: r.usage(nil, seconds)}
+func failed(r *report, seconds int64) *harnessv1alpha1.Result {
+	return &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Usage: r.usage(nil, seconds)}
 }
 
 // usage is the run's usage. The tokens are every token of every model
@@ -254,8 +254,8 @@ func failed(r *report, seconds int64) *harnessv1.Result {
 // claude wrote no report. The cost is claude's total cost, rounded to a
 // microdollar. The seconds are the wall time of claude's process, rounded
 // up.
-func (r *report) usage(s *stream, seconds int64) *harnessv1.Usage {
-	u := &harnessv1.Usage{Seconds: seconds}
+func (r *report) usage(s *stream, seconds int64) *harnessv1alpha1.Usage {
+	u := &harnessv1alpha1.Usage{Seconds: seconds}
 	if r == nil {
 		if s != nil {
 			u.Tokens = s.tokens()

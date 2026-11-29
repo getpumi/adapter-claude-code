@@ -9,16 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
 // Kinds of tool in the tests.
 const (
-	toolRead = harnessv1.Capabilities_TOOL_KIND_READ
-	toolEdit = harnessv1.Capabilities_TOOL_KIND_EDIT
-	toolRun  = harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS
-	toolWeb  = harnessv1.Capabilities_TOOL_KIND_WEB
+	toolRead = harnessv1alpha1.Capabilities_TOOL_KIND_READ
+	toolEdit = harnessv1alpha1.Capabilities_TOOL_KIND_EDIT
+	toolRun  = harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS
+	toolWeb  = harnessv1alpha1.Capabilities_TOOL_KIND_WEB
 )
 
 // equal reports whether two lists of messages are equal, message by
@@ -29,7 +29,7 @@ func equal[M proto.Message](a, b []M) bool {
 
 // signInInvocation is an invocation on the sign-in path: no gateway, and
 // the models of the role (decisions 0240 and 0254).
-func signInInvocation(workspace string) *harnessv1.Invocation {
+func signInInvocation(workspace string) *harnessv1alpha1.Invocation {
 	inv := invocation(workspace)
 	inv.Gateway = nil
 	inv.Model = "claude-fable-5-2"
@@ -47,7 +47,7 @@ func TestRunOnSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	if result.GetStatus() != harnessv1.Result_STATUS_COMPLETED {
+	if result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Errorf("status = %v, want completed\n%s", result.GetStatus(), stderr)
 	}
 	r := readRecord(t, recordDir)
@@ -95,7 +95,7 @@ func TestRunPassesUsageFigures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	want := []*harnessv1.UsageFigure{
+	want := []*harnessv1alpha1.UsageFigure{
 		{
 			Model: fakeModel, InputTokens: 2, FiveMinuteCacheWriteTokens: 671, OneHourCacheWriteTokens: 10000,
 			CacheReadTokens: 812, OutputTokens: 167, WebSearches: 1, Speed: "fast", InferenceGeo: "us",
@@ -125,14 +125,14 @@ func TestRunLogsClaudeVersion(t *testing.T) {
 // TestRunLimited checks that a call that a provider's usage or rate limit
 // refused ends the run with STATUS_LIMITED (decision 0249).
 func TestRunLimited(t *testing.T) {
-	for name, inv := range map[string]func(string) *harnessv1.Invocation{"sign-in": signInInvocation, "gateway": invocation} {
+	for name, inv := range map[string]func(string) *harnessv1alpha1.Invocation{"sign-in": signInInvocation, "gateway": invocation} {
 		t.Run(name, func(t *testing.T) {
 			_, workspace := setup(t, "limit")
 			result, stderr, err := run(t, line(t, inv(workspace)))
 			if err != nil {
 				t.Fatalf("Run: %v\n%s", err, stderr)
 			}
-			if result.GetStatus() != harnessv1.Result_STATUS_LIMITED {
+			if result.GetStatus() != harnessv1alpha1.Result_STATUS_LIMITED {
 				t.Errorf("status = %v, want limited\n%s", result.GetStatus(), stderr)
 			}
 			if !strings.Contains(stderr, "rate limit") {
@@ -151,13 +151,13 @@ func TestRunReportsRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v\n%s", err, stderr)
 	}
-	want := []*harnessv1.Refusal{
-		{Tool: toolEdit, Asked: &harnessv1.Refusal_Path{Path: "docs/a.txt"}},
-		{Tool: toolRun, Asked: &harnessv1.Refusal_Command{Command: "rm -rf out"}},
-		{Tool: toolWeb, Asked: &harnessv1.Refusal_Host{Host: "example.com"}},
-		{Tool: toolRead, Asked: &harnessv1.Refusal_Path{Path: "/etc/passwd"}},
-		{Tool: toolRead, Asked: &harnessv1.Refusal_Path{Path: "."}},
-		{Tool: toolEdit, Asked: &harnessv1.Refusal_Path{Path: "n.ipynb"}},
+	want := []*harnessv1alpha1.Refusal{
+		{Tool: toolEdit, Asked: &harnessv1alpha1.Refusal_Path{Path: "docs/a.txt"}},
+		{Tool: toolRun, Asked: &harnessv1alpha1.Refusal_Command{Command: "rm -rf out"}},
+		{Tool: toolWeb, Asked: &harnessv1alpha1.Refusal_Host{Host: "example.com"}},
+		{Tool: toolRead, Asked: &harnessv1alpha1.Refusal_Path{Path: "/etc/passwd"}},
+		{Tool: toolRead, Asked: &harnessv1alpha1.Refusal_Path{Path: "."}},
+		{Tool: toolEdit, Asked: &harnessv1alpha1.Refusal_Path{Path: "n.ipynb"}},
 	}
 	if !equal(want, result.GetRefusals()) {
 		t.Errorf("refusals = %v, want %v", result.GetRefusals(), want)

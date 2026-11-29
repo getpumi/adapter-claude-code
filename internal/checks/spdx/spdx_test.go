@@ -49,7 +49,7 @@ func TestClassify(t *testing.T) {
 		{"go.sum", Exempt},
 		{"api/go.sum", Exempt},
 		{"tools/buf.sum", Exempt},
-		{"api/proto/pumi/events/v1/basis.proto", Slash},
+		{"api/proto/pumi/events/v1alpha1/basis.proto", Slash},
 		{"internal/checks/bufconfig/testdata/lint/api/proto/pumi/x/v1/x.proto", Slash},
 		{"api/policy/pumi.cedarschema", Slash},
 		{"api/policy/invariants.cedar", Slash},
