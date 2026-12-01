@@ -139,6 +139,7 @@ func TestEditRulesNameTheWorkspaceItself(t *testing.T) {
 	for name, tt := range map[string]struct{ workspace, want string }{
 		"an absolute workspace":    {"/tmp/ws", "Edit(//tmp/ws/api/**)"},
 		"a workspace with a slash": {"/tmp/ws/", "Edit(//tmp/ws/api/**)"},
+		"the root":                 {"/", "Edit(//api/**)"},
 		"a relative workspace":     {"ws", "Edit(/" + filepath.Join(mustWd(t), "ws") + "/api/**)"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,6 +148,27 @@ func TestEditRulesNameTheWorkspaceItself(t *testing.T) {
 				t.Errorf("allow = %q, want %q", settings.Permissions.Allow, []string{tt.want})
 			}
 		})
+	}
+}
+
+// TestEditRulesNameTheWorkspaceThroughALink checks that a workspace reached
+// through a symbolic link gets the rules of both paths: claude joins a
+// relative path to its resolved current directory and keeps an absolute path
+// as written (checked on 2026-12-01 with Claude Code 2.1.332).
+func TestEditRulesNameTheWorkspaceThroughALink(t *testing.T) {
+	resolved := mustEval(t, t.TempDir())
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(resolved, link); err != nil {
+		t.Fatal(err)
+	}
+	caps := &harnessv1alpha1.Capabilities{
+		Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
+		WritePaths: []string{"api/**"},
+	}
+	_, settings := Translate(caps, link)
+	want := sorted([]string{"Edit(/" + link + "/api/**)", "Edit(/" + resolved + "/api/**)"})
+	if !reflect.DeepEqual(settings.Permissions.Allow, want) {
+		t.Errorf("allow = %q, want %q", settings.Permissions.Allow, want)
 	}
 }
 

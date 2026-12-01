@@ -4,9 +4,9 @@
 package adapter
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
@@ -49,8 +49,9 @@ var (
 //   - Editing makes Edit, Write and NotebookEdit available and allows them
 //     only in the write paths: an Edit rule covers every tool that edits
 //     files. A write path is a glob relative to the workspace, and the rule
-//     joins it to the workspace's absolute path, which Claude Code reads
-//     from a rule that starts with //. A rule that starts with ./ would be
+//     joins it to the workspace's absolute path, and also to its real path
+//     when a symbolic link leads to it, which Claude Code reads from a rule
+//     that starts with //. A rule that starts with ./ would be
 //     read from claude's current directory, which a Bash call such as
 //     "cd api && go test ./..." moves for the rest of the session.
 //   - Running commands makes Bash available and allows only the commands
@@ -94,9 +95,10 @@ func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1al
 	case harnessv1alpha1.Capabilities_TOOL_KIND_READ:
 		return readTools, readTools
 	case harnessv1alpha1.Capabilities_TOOL_KIND_EDIT:
-		root := absolute(workspace)
-		for _, p := range caps.GetWritePaths() {
-			allow = append(allow, "Edit(/"+root+"/"+p+")")
+		for _, root := range roots(workspace) {
+			for _, p := range caps.GetWritePaths() {
+				allow = append(allow, "Edit(/"+path.Join(root, p)+")")
+			}
 		}
 		return editTools, allow
 	case harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS:
@@ -118,15 +120,23 @@ func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1al
 	return nil, nil
 }
 
-// absolute returns the workspace's absolute path with forward slashes and no
-// slash at the end. If the working directory cannot be read, a relative
-// workspace is kept as it is, and claude, which runs in it, cannot start
-// either.
-func absolute(workspace string) string {
+// roots returns the workspace's absolute path and, when a symbolic link
+// leads to it, its real path too, each with forward slashes; the root stays
+// "/". Claude Code does not match a call against one form of its path: with
+// a rule on only the path through the link, it refused writes by both a
+// relative and an absolute path, and with a rule on only the real path, an
+// absolute path through the link; with both rules it allowed both. If the
+// working directory cannot be read, a relative workspace is kept as it is,
+// and claude, which runs in it, cannot start either.
+func roots(workspace string) []string {
 	if abs, err := filepath.Abs(workspace); err == nil {
 		workspace = abs
 	}
-	return strings.TrimSuffix(filepath.ToSlash(filepath.Clean(workspace)), "/")
+	paths := []string{filepath.ToSlash(workspace)}
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil && resolved != workspace {
+		paths = append(paths, filepath.ToSlash(resolved))
+	}
+	return paths
 }
 
 // sorted returns the strings sorted, without repeats.
