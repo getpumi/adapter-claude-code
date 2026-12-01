@@ -4,6 +4,8 @@
 package adapter
 
 import (
+	"path"
+	"path/filepath"
 	"slices"
 
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -47,7 +49,11 @@ var (
 //   - Editing makes Edit, Write and NotebookEdit available and allows them
 //     only in the write paths: an Edit rule covers every tool that edits
 //     files. A write path is a glob relative to the workspace, and the rule
-//     anchors it to the working directory, which is the workspace.
+//     joins it to the workspace's absolute path, and also to its real path
+//     when a symbolic link leads to it, which Claude Code reads from a rule
+//     that starts with //. A rule that starts with ./ would be
+//     read from claude's current directory, which a Bash call such as
+//     "cd api && go test ./..." moves for the rest of the session.
 //   - Running commands makes Bash available and allows only the commands
 //     that start with one of the listed prefixes.
 //   - The web makes WebFetch available only when the network access lists
@@ -56,11 +62,14 @@ var (
 //
 // Every tool of those kinds that is not available is also denied by a rule,
 // and the default mode denies whatever no rule allows.
-func Translate(caps *harnessv1alpha1.Capabilities) (tools []string, settings Settings) {
+//
+// The workspace is the directory that claude runs in; a relative one is
+// taken from the adapter's working directory, as claude's is.
+func Translate(caps *harnessv1alpha1.Capabilities, workspace string) (tools []string, settings Settings) {
 	tools = []string{}
 	allow := []string{}
 	for _, kind := range caps.GetTools() {
-		t, a := translateKind(kind, caps)
+		t, a := translateKind(kind, caps, workspace)
 		tools = append(tools, t...)
 		allow = append(allow, a...)
 	}
@@ -81,13 +90,15 @@ func Translate(caps *harnessv1alpha1.Capabilities) (tools []string, settings Set
 
 // translateKind returns the tools that one kind of tool makes available and
 // the rules that allow them.
-func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1alpha1.Capabilities) (tools, allow []string) {
+func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1alpha1.Capabilities, workspace string) (tools, allow []string) {
 	switch kind {
 	case harnessv1alpha1.Capabilities_TOOL_KIND_READ:
 		return readTools, readTools
 	case harnessv1alpha1.Capabilities_TOOL_KIND_EDIT:
-		for _, p := range caps.GetWritePaths() {
-			allow = append(allow, "Edit(./"+p+")")
+		for _, root := range roots(workspace) {
+			for _, p := range caps.GetWritePaths() {
+				allow = append(allow, "Edit(/"+path.Join(root, p)+")")
+			}
 		}
 		return editTools, allow
 	case harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS:
@@ -107,6 +118,25 @@ func translateKind(kind harnessv1alpha1.Capabilities_ToolKind, caps *harnessv1al
 	case harnessv1alpha1.Capabilities_TOOL_KIND_UNSPECIFIED:
 	}
 	return nil, nil
+}
+
+// roots returns the workspace's absolute path and, when a symbolic link
+// leads to it, its real path too, each with forward slashes; the root stays
+// "/". Claude Code does not match a call against one form of its path: with
+// a rule on only the path through the link, it refused writes by both a
+// relative and an absolute path, and with a rule on only the real path, an
+// absolute path through the link; with both rules it allowed both. If the
+// working directory cannot be read, a relative workspace is kept as it is,
+// and claude, which runs in it, cannot start either.
+func roots(workspace string) []string {
+	if abs, err := filepath.Abs(workspace); err == nil {
+		workspace = abs
+	}
+	paths := []string{filepath.ToSlash(workspace)}
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil && resolved != workspace {
+		paths = append(paths, filepath.ToSlash(resolved))
+	}
+	return paths
 }
 
 // sorted returns the strings sorted, without repeats.
