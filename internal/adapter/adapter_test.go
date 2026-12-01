@@ -356,7 +356,7 @@ func checkRecord(t *testing.T, r record, workspace string) {
 	if err := json.Unmarshal([]byte(settings), &s); err != nil {
 		t.Fatalf("--settings %q: %v", settings, err)
 	}
-	if !slices.Contains(s.Permissions.Allow, "Edit(./src/**)") || !slices.Contains(s.Permissions.Deny, "Bash") {
+	if !slices.Contains(s.Permissions.Allow, "Edit(/"+workspace+"/src/**)") || !slices.Contains(s.Permissions.Deny, "Bash") {
 		t.Errorf("--settings %s does not translate the capabilities", settings)
 	}
 }

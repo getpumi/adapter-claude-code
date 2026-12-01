@@ -126,7 +126,7 @@ func Args(inv *harnessv1alpha1.Invocation) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	tools, settings := Translate(inv.GetCapabilities())
+	tools, settings := Translate(inv.GetCapabilities(), inv.GetWorkspace())
 	data, err := json.Marshal(settings)
 	if err != nil {
 		return nil, err

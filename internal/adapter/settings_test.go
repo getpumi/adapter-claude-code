@@ -5,6 +5,8 @@ package adapter
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -47,7 +49,7 @@ func TestTranslate(t *testing.T) {
 				WritePaths: []string{"src/**", "*.go"},
 			},
 			wantTools: []string{"Edit", "Glob", "Grep", "NotebookEdit", "Read", "Write"},
-			wantAllow: []string{"Edit(./*.go)", "Edit(./src/**)", "Glob", "Grep", "Read"},
+			wantAllow: []string{"Edit(//work/space/*.go)", "Edit(//work/space/src/**)", "Glob", "Grep", "Read"},
 			wantDeny:  []string{"Bash", "WebFetch", "WebSearch"},
 		},
 		{
@@ -98,7 +100,7 @@ func TestTranslate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, settings := Translate(tt.caps)
+			tools, settings := Translate(tt.caps, "/work/space")
 			checkTranslation(t, tools, settings, tt.wantTools, tt.wantAllow, tt.wantDeny)
 		})
 	}
@@ -123,9 +125,43 @@ func checkTranslation(t *testing.T, tools []string, settings Settings, wantTools
 	}
 }
 
+// TestEditRulesNameTheWorkspaceItself checks that an Edit rule names the
+// workspace's absolute path, which Claude Code reads from a rule that starts
+// with //. A rule that starts with ./ is read from claude's current
+// directory, which a Bash call such as "cd api && go test ./..." moves for
+// the rest of the session, after which every edit was refused (checked on
+// 2026-12-01 with Claude Code 2.1.333).
+func TestEditRulesNameTheWorkspaceItself(t *testing.T) {
+	caps := &harnessv1alpha1.Capabilities{
+		Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
+		WritePaths: []string{"api/**"},
+	}
+	for name, tt := range map[string]struct{ workspace, want string }{
+		"an absolute workspace":    {"/tmp/ws", "Edit(//tmp/ws/api/**)"},
+		"a workspace with a slash": {"/tmp/ws/", "Edit(//tmp/ws/api/**)"},
+		"a relative workspace":     {"ws", "Edit(/" + filepath.Join(mustWd(t), "ws") + "/api/**)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, settings := Translate(caps, tt.workspace)
+			if !reflect.DeepEqual(settings.Permissions.Allow, []string{tt.want}) {
+				t.Errorf("allow = %q, want %q", settings.Permissions.Allow, []string{tt.want})
+			}
+		})
+	}
+}
+
+func mustWd(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wd
+}
+
 // TestSettingsJSON checks the names of the keys that Claude Code reads.
 func TestSettingsJSON(t *testing.T) {
-	_, settings := Translate(&harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}})
+	_, settings := Translate(&harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}}, "/work/space")
 	data, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
